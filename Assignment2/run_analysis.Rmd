@@ -1,0 +1,82 @@
+# 1. Setup
+
+Install the packages once, then load them.
+
+```{r setup, message=FALSE, warning=FALSE}
+pkgs <- c("quantmod", "TTR")
+new_pkgs <- pkgs[!pkgs %in% rownames(installed.packages())]
+if (length(new_pkgs)) install.packages(new_pkgs)
+
+library(quantmod)
+library(TTR)
+source("analysis_functions.R")
+```
+
+# 2. Import Stock Data
+
+The function reads `portfolio.txt` and downloads each symbol from Yahoo Finance.
+
+```{r load, message=FALSE, warning=FALSE}
+stocks <- load_stock_data("portfolio.txt", from = "2025-01-01", to = "2025-12-31")
+
+# One separate data frame for each symbol
+list2env(stocks, envir = .GlobalEnv)
+names(stocks)
+```
+
+# 3. Display the Data
+
+```{r display}
+for (s in names(stocks)) display_stock_data(stocks[[s]], s, n = 3)
+```
+
+## Yahoo Finance Style Quote Summary
+
+```{r quotes}
+knitr::kable(quote_summary(stocks))
+```
+
+# 4. Calculate Statistics
+
+```{r stats}
+stats_list <- lapply(stocks, calculate_statistics, sma_period = 20)
+stats_tbl  <- statistics_table(stats_list)
+knitr::kable(stats_tbl)
+```
+
+The mode is the most common closing price rounded to the nearest dollar. The moving average uses a 20 day window.
+
+## Check the Moving Average
+
+My base R moving average is compared with the `TTR` package.
+
+```{r check}
+for (s in names(stocks)) {
+  mine <- stats_list[[s]]$sma
+  ttr  <- as.numeric(SMA(stocks[[s]]$Close, n = 20))
+  cat(s, "matches TTR:", isTRUE(all.equal(mine, ttr)), "\n")
+}
+```
+
+# 5. Visualizations
+
+## Closing Price with 20 Day Moving Average
+
+```{r price-charts, fig.width=10, fig.height=7}
+par(mfrow = c(2, 3))
+for (s in names(stocks)) plot_price_sma(stocks[[s]], stats_list[[s]]$sma, s)
+par(mfrow = c(1, 1))
+```
+
+## Volatility Comparison
+
+```{r sd-chart, fig.height=4}
+barplot(stats_tbl$Std_Dev, names.arg = stats_tbl$Symbol, col = "steelblue",
+        main = "Standard Deviation of Closing Price", ylab = "Std Dev")
+```
+
+## Candlestick Chart
+
+```{r candle, fig.width=10, fig.height=6}
+plot_candlestick(stocks[[1]], names(stocks)[1])
+```
